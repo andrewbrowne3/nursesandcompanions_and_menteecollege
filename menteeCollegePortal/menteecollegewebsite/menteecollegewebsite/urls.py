@@ -22,6 +22,7 @@ urlpatterns = [
     path('MenteeCAdmin/', admin.site.urls),
     # Include calendar URLs
     path('', include('mentee_college_online_school.urls_calendar')),
+    path('api/messaging/', include('messaging.urls')),
     path('',include('nursesexpressapi.urls'))
 ]
 
