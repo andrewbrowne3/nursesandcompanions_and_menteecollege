@@ -1384,6 +1384,32 @@ class DocumentFolder(models.Model):
         return self.name
 
 
+class SectionManager(models.Model):
+    """#6 per-section manage: restricts a staff member to specific document
+    sections. A staff user with NO rows here manages ALL sections (default,
+    exactly like today); once they have rows, they're limited to those."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="managed_sections")
+    category = models.ForeignKey(DocumentCategory, on_delete=models.CASCADE, related_name="managers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "category")
+
+    def __str__(self):
+        return f"{self.user} → {self.category}"
+
+
+def can_manage_section(user, category):
+    """True if `user` may manage documents/folders in `category`. Staff with no
+    SectionManager rows = unrestricted (backward-compatible default)."""
+    if not (user and user.is_staff):
+        return False
+    if not user.managed_sections.exists():
+        return True
+    return category is not None and user.managed_sections.filter(category=category).exists()
+
+
 class StudentDocument(models.Model):
     """Model for managing student documents with S3 storage"""
 

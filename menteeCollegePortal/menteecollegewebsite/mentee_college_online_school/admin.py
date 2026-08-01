@@ -635,3 +635,15 @@ admin.site.register(SurveyResponse, SurveyResponseAdmin)
 admin.site.register(Employer, EmployerAdmin)
 admin.site.register(EmployerSurvey, EmployerSurveyAdmin)
 admin.site.register(EmployerSurveyResponse, EmployerSurveyResponseAdmin)
+
+# ── #6 per-section manage: assign staff to specific document sections ──
+from mentee_college_online_school.models import SectionManager as _SectionManager
+try:
+    @admin.register(_SectionManager)
+    class SectionManagerAdmin(admin.ModelAdmin):
+        list_display = ("user", "category", "created_at")
+        list_filter = ("category",)
+        search_fields = ("user__username", "user__email", "category__name")
+        autocomplete_fields = ()
+except admin.sites.AlreadyRegistered:
+    pass

@@ -530,6 +530,12 @@ def folders_list_create(request):
         return Response(DocumentFolderSerializer(qs.order_by("name"), many=True).data)
     if not request.user.is_staff:
         return Response({"detail": "Staff only."}, status=status.HTTP_403_FORBIDDEN)
+    from mentee_college_online_school.models import can_manage_section
+    cat_id = request.data.get("category")
+    cat = DocumentCategory.objects.filter(id=cat_id).first() if cat_id else None
+    if cat and not can_manage_section(request.user, cat):
+        return Response({"detail": "You don't have manage access to this section."},
+                        status=status.HTTP_403_FORBIDDEN)
     ser = DocumentFolderSerializer(data=request.data)
     if ser.is_valid():
         ser.save(created_by=request.user)
