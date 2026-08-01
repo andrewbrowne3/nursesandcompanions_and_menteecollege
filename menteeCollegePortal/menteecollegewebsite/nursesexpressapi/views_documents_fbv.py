@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from mentee_college_online_school.models import (
     Cohort,
     DocumentCategory,
+    DocumentFolder,
     Student,
     StudentDocument,
     StudentDocumentAcknowledgment,
@@ -14,6 +15,7 @@ from mentee_college_online_school.s3_utils import S3DocumentManager
 from mentee_college_online_school.serializers_documents import (
     CohortSerializer,
     DocumentCategorySerializer,
+    DocumentFolderSerializer,
     StudentDocumentAcknowledgmentSerializer,
     StudentDocumentSerializer,
     StudentDocumentUploadSerializer,
@@ -508,3 +510,62 @@ def document_acknowledgment_detail(request, pk):
         acknowledgment.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+
+
+# ── Folders (nested document folders) ────────────────────────────────────────
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def folders_list_create(request):
+    """GET ?category=&parent= (parent='root' → top-level) · POST create (staff)."""
+    if request.method == "GET":
+        qs = DocumentFolder.objects.all()
+        cat = request.GET.get("category")
+        parent = request.GET.get("parent")
+        if cat:
+            qs = qs.filter(category_id=cat)
+        if parent in ("root", ""):
+            qs = qs.filter(parent__isnull=True)
+        elif parent:
+            qs = qs.filter(parent_id=parent)
+        return Response(DocumentFolderSerializer(qs.order_by("name"), many=True).data)
+    if not request.user.is_staff:
+        return Response({"detail": "Staff only."}, status=status.HTTP_403_FORBIDDEN)
+    ser = DocumentFolderSerializer(data=request.data)
+    if ser.is_valid():
+        ser.save(created_by=request.user)
+        return Response(ser.data, status=status.HTTP_201_CREATED)
+    return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(["GET", "PATCH", "DELETE"])
+@permission_classes([IsAuthenticated])
+def folder_detail(request, pk):
+    folder = get_object_or_404(DocumentFolder, pk=pk)
+    if request.method == "GET":
+        return Response(DocumentFolderSerializer(folder).data)
+    if not request.user.is_staff:
+        return Response({"detail": "Staff only."}, status=status.HTTP_403_FORBIDDEN)
+    if request.method == "DELETE":
+        folder.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    ser = DocumentFolderSerializer(folder, data=request.data, partial=True)
+    if ser.is_valid():
+        ser.save()
+        return Response(ser.data)
+    return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ── Self-service password change ─────────────────────────────────────────────
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password(request):
+    """POST /api/users/change-password/ {current_password, new_password}."""
+    current = request.data.get("current_password") or ""
+    new = request.data.get("new_password") or ""
+    if not request.user.check_password(current):
+        return Response({"detail": "Current password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+    if len(new) < 8:
+        return Response({"detail": "New password must be at least 8 characters."}, status=status.HTTP_400_BAD_REQUEST)
+    request.user.set_password(new)
+    request.user.save(update_fields=["password"])
+    return Response({"detail": "Password updated."})

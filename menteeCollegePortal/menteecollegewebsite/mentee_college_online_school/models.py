@@ -1361,6 +1361,29 @@ class DocumentCategory(models.Model):
         return self.name
 
 
+class DocumentFolder(models.Model):
+    """A folder inside a document section — or nested inside another folder.
+    Self-referential `parent` gives unlimited nesting; `category` is the section
+    it lives under (null for a top-level/root folder)."""
+
+    id = models.UUIDField(default=uuid.uuid4, unique=True, primary_key=True, editable=False)
+    name = models.CharField(max_length=120)
+    category = models.ForeignKey(
+        DocumentCategory, on_delete=models.CASCADE, related_name="folders", null=True, blank=True)
+    parent = models.ForeignKey(
+        "self", on_delete=models.CASCADE, related_name="children", null=True, blank=True)
+    cohort = models.ForeignKey(
+        Cohort, on_delete=models.CASCADE, related_name="doc_folders", null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class StudentDocument(models.Model):
     """Model for managing student documents with S3 storage"""
 
@@ -1380,6 +1403,9 @@ class StudentDocument(models.Model):
     description = models.TextField(blank=True)
     category = models.ForeignKey(
         DocumentCategory, on_delete=models.SET_NULL, null=True, related_name="documents"
+    )
+    folder = models.ForeignKey(
+        DocumentFolder, on_delete=models.SET_NULL, null=True, blank=True, related_name="documents"
     )
 
     # Document scope - determines who can access this document

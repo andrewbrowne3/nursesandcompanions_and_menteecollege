@@ -31,7 +31,7 @@ const STATUS = {
 const fmtDate = (iso) => {
   if (!iso) return '—';
   const d = new Date(iso);
-  return isNaN(d) ? '—' : d.toLocaleDateString();
+  return isNaN(d) ? '—' : d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 export default function StudentProfile() {
@@ -288,6 +288,7 @@ export default function StudentProfile() {
                       {item.document && (
                         <Typography variant="caption" color="text.secondary" noWrap component="div">
                           {item.document.file_name} · {fmtDate(item.document.uploaded_at)}
+                          {item.document.uploaded_by && ` · by ${item.document.uploaded_by}`}
                         </Typography>
                       )}
                     </Box>

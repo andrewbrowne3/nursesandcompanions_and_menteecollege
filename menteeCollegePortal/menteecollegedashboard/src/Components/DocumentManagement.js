@@ -800,7 +800,7 @@ const DocumentManagement = () => {
                       <TableCell>{formatFileSize(doc.file_size)}</TableCell>
                       <TableCell>{doc.uploaded_by_name || 'Unknown'}</TableCell>
                       <TableCell>
-                        {new Date(doc.uploaded_at).toLocaleDateString()}
+                        {new Date(doc.uploaded_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
                       </TableCell>
                       <TableCell>
                         <Box>

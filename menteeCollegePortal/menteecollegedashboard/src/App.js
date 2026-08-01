@@ -14,6 +14,9 @@ import CheckoutPage from './screens/CheckoutPage';
 import CohortManagement from './Components/CohortManagement';
 import StudentProfile from './Components/StudentProfile';
 import RequiredDocuments from './Components/RequiredDocuments';
+import MessagesScreen from './Components/MessagesScreen';
+import CourseRegistration from './Components/CourseRegistration';
+import ChangePassword from './Components/ChangePassword';
 import { CartProvider } from './contexts/CartContext';
 import ProtectedRoute from './Components/ProtectedRoute';
 import useTokenValidation from './hooks/useTokenValidation';
@@ -37,6 +40,11 @@ function App() {
                 <Dashboard />
               </ProtectedRoute>
             } />
+            <Route path="/change-password" element={
+              <ProtectedRoute>
+                <ChangePassword />
+              </ProtectedRoute>
+            } />
             <Route path="/cart" element={
               <ProtectedRoute>
                 <CartPage />
@@ -55,6 +63,11 @@ function App() {
             <Route path="/course-manager" element={
               <ProtectedRoute>
                 <CourseManager />
+              </ProtectedRoute>
+            } />
+            <Route path="/register" element={
+              <ProtectedRoute>
+                <CourseRegistration />
               </ProtectedRoute>
             } />
             <Route path="/courses" element={
@@ -80,6 +93,11 @@ function App() {
             <Route path="/required-documents" element={
               <AdminRoute>
                 <RequiredDocuments />
+              </AdminRoute>
+            } />
+            <Route path="/messages" element={
+              <AdminRoute>
+                <MessagesScreen />
               </AdminRoute>
             } />
           </Routes>
