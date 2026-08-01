@@ -597,13 +597,14 @@ const DocumentManagement = () => {
 
   const getTabDocuments = () => {
     const scopes = ['individual', 'cohort', 'program', 'general'];
-    // When a section is picked in the Folder panel, behave like a file system:
-    // show ONLY the documents at the current folder level (root = docs in that
-    // section with no folder), ignoring the scope tabs.
-    if (folderCat) {
+    // Tab 4 = Accreditation: its own area, filtered to the Accreditation section
+    // and the current folder level (file-system style).
+    if (currentTab === 4) {
+      const accredCat = categories.find((c) => c.name === 'Accreditation');
+      if (!accredCat) return [];
       const curFolder = folderPath.length ? folderPath[folderPath.length - 1].id : null;
       return documents.filter(
-        (d) => String(d.category || '') === String(folderCat)
+        (d) => String(d.category || '') === String(accredCat.id)
           && String(d.folder || '') === String(curFolder || ''),
       );
     }
@@ -613,12 +614,19 @@ const DocumentManagement = () => {
   const getTabLabel = (index) => {
     const labels = [
       'Individual Students',
-      'Cohort Documents', 
+      'Cohort Documents',
       'Program Materials',
-      'General Resources'
+      'General Resources',
+      'Accreditation',
     ];
     const scopes = ['individual', 'cohort', 'program', 'general'];
-    const count = getDocumentsByScope(scopes[index]).length;
+    let count;
+    if (index === 4) {
+      const ac = categories.find((c) => c.name === 'Accreditation');
+      count = ac ? documents.filter((d) => String(d.category || '') === String(ac.id)).length : 0;
+    } else {
+      count = getDocumentsByScope(scopes[index]).length;
+    }
     return `${labels[index]} (${count})`;
   };
 
@@ -641,6 +649,18 @@ const DocumentManagement = () => {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchFolders(folderCat, currentFolderId); }, [folderCat, folderPath]);
+
+  // Tab 4 = Accreditation → the folder view is locked to the Accreditation section.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (currentTab === 4) {
+      const ac = categories.find((c) => c.name === 'Accreditation');
+      setFolderCat(ac ? ac.id : '');
+    } else {
+      setFolderCat('');
+    }
+    setFolderPath([]);
+  }, [currentTab, categories]);
 
   const createFolder = async () => {
     const name = newFolderName.trim();
@@ -698,37 +718,26 @@ const DocumentManagement = () => {
             <Tab label={getTabLabel(1)} />
             <Tab label={getTabLabel(2)} />
             <Tab label={getTabLabel(3)} />
+            <Tab label={getTabLabel(4)} />
           </Tabs>
         </Box>
 
-        {/* ── Folder manager: folders within sections, and within folders ── */}
-        <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
-          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="subtitle2" sx={{ mr: 1 }}>📁 Folders</Typography>
-            <TextField select size="small" label="Section" value={folderCat}
-              onChange={(e) => { setFolderCat(e.target.value); setFolderPath([]); }}
-              sx={{ minWidth: 220 }}>
-              <MenuItem value=""><em>Choose a section…</em></MenuItem>
-              {categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
-            </TextField>
-            {folderCat && (
-              <>
-                <TextField size="small" label="New folder name" value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') createFolder(); }} sx={{ minWidth: 200 }} />
-                <Button variant="outlined" size="small" startIcon={<AddIcon />}
-                  disabled={creatingFolder || !newFolderName.trim()} onClick={createFolder}>
-                  New Folder
-                </Button>
-              </>
-            )}
-          </Box>
-          {folderCat && (
+        {/* ── Accreditation folders (only under the Accreditation tab) ── */}
+        {currentTab === 4 && (
+          <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
+            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Typography variant="subtitle2" sx={{ mr: 1 }}>📁 Accreditation folders</Typography>
+              <TextField size="small" label="New folder name" value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') createFolder(); }} sx={{ minWidth: 220 }} />
+              <Button variant="outlined" size="small" startIcon={<AddIcon />}
+                disabled={creatingFolder || !newFolderName.trim() || !folderCat} onClick={createFolder}>
+                New Folder
+              </Button>
+            </Box>
             <Box sx={{ mt: 1.5 }}>
               <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
-                <Button size="small" onClick={() => setFolderPath([])}>
-                  {categories.find((c) => c.id === folderCat)?.name || 'Section'}
-                </Button>
+                <Button size="small" onClick={() => setFolderPath([])}>Accreditation</Button>
                 {folderPath.map((f, i) => (
                   <React.Fragment key={f.id}>
                     <Typography variant="body2" color="text.secondary">/</Typography>
@@ -748,8 +757,8 @@ const DocumentManagement = () => {
                 ))}
               </Box>
             </Box>
-          )}
-        </Box>
+          </Box>
+        )}
 
         {/* Student Name Search Bar - Only show for Individual Students tab */}
         {currentTab === 0 && (
@@ -1084,7 +1093,17 @@ const DocumentManagement = () => {
             <Grid item xs={12}>
               <input
                 type="file"
-                onChange={(e) => setUploadForm({ ...uploadForm, file: e.target.files[0] })}
+                onChange={(e) => {
+                  const file = e.target.files[0];
+                  setUploadForm((prev) => ({
+                    ...prev,
+                    file,
+                    // Auto-fill the title from the file name (minus extension) if empty.
+                    title: (prev.title && prev.title.trim())
+                      ? prev.title
+                      : (file ? file.name.replace(/\.[^.]+$/, '') : prev.title),
+                  }));
+                }}
                 style={{ display: 'none' }}
                 id="file-upload"
               />
