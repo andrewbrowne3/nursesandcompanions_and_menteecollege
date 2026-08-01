@@ -288,6 +288,11 @@ def documents_list_create(request):
         if data.get("category_id"):
             document.category_id = data["category_id"]
 
+        # Set folder if the upload was filed into one (Folder panel)
+        folder_id = request.data.get("folder")
+        if folder_id:
+            document.folder_id = folder_id
+
         # Handle file upload
         s3_manager = S3DocumentManager()
 

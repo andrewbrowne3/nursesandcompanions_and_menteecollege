@@ -442,6 +442,12 @@ const DocumentManagement = () => {
     if (uploadForm.category_id) {
       formData.append('category_id', uploadForm.category_id);
     }
+    // Folder panel: if a section/folder is currently open, file this upload there.
+    if (folderCat) {
+      formData.set('category_id', folderCat);
+      const curF = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+      if (curF) formData.set('folder', curF);
+    }
     // Only add cohort_id for cohort/individual scope documents
     if ((uploadForm.scope === 'cohort' || uploadForm.scope === 'individual') && uploadForm.cohort_id) {
       formData.append('cohort_id', uploadForm.cohort_id);
@@ -591,6 +597,16 @@ const DocumentManagement = () => {
 
   const getTabDocuments = () => {
     const scopes = ['individual', 'cohort', 'program', 'general'];
+    // When a section is picked in the Folder panel, behave like a file system:
+    // show ONLY the documents at the current folder level (root = docs in that
+    // section with no folder), ignoring the scope tabs.
+    if (folderCat) {
+      const curFolder = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+      return documents.filter(
+        (d) => String(d.category || '') === String(folderCat)
+          && String(d.folder || '') === String(curFolder || ''),
+      );
+    }
     return getDocumentsByScope(scopes[currentTab]);
   };
 
