@@ -1370,6 +1370,8 @@ class DocumentFolder(models.Model):
     name = models.CharField(max_length=120)
     category = models.ForeignKey(
         DocumentCategory, on_delete=models.CASCADE, related_name="folders", null=True, blank=True)
+    # Scope-tab folders (individual/cohort/program/general); blank for section folders.
+    scope = models.CharField(max_length=20, blank=True)
     parent = models.ForeignKey(
         "self", on_delete=models.CASCADE, related_name="children", null=True, blank=True)
     cohort = models.ForeignKey(

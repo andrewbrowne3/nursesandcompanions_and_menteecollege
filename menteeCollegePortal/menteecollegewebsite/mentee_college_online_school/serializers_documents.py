@@ -11,7 +11,7 @@ class DocumentFolderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = DocumentFolder
-        fields = ['id', 'name', 'category', 'parent', 'cohort',
+        fields = ['id', 'name', 'category', 'scope', 'parent', 'cohort',
                   'document_count', 'subfolder_count', 'created_at']
         read_only_fields = ['id', 'created_at']
 

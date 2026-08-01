@@ -56,8 +56,7 @@ const DocumentManagement = () => {
   const [loading, setLoading] = useState(false);
   const [cohortsLoading, setCohortsLoading] = useState(false);
   const [currentTab, setCurrentTab] = useState(0); // Tab state for document organization
-  // ── Folder manager (folders within sections, and within folders) ──
-  const [folderCat, setFolderCat] = useState('');       // selected section (DocumentCategory id)
+  // ── Folder manager (folders per tab: scope tabs + Accreditation section) ──
   const [folderPath, setFolderPath] = useState([]);      // breadcrumb [{id,name}] into nested folders
   const [folders, setFolders] = useState([]);            // folders at the current level
   const [newFolderName, setNewFolderName] = useState('');
@@ -442,11 +441,12 @@ const DocumentManagement = () => {
     if (uploadForm.category_id) {
       formData.append('category_id', uploadForm.category_id);
     }
-    // Folder panel: if a section/folder is currently open, file this upload there.
-    if (folderCat) {
-      formData.set('category_id', folderCat);
-      const curF = folderPath.length ? folderPath[folderPath.length - 1].id : null;
-      if (curF) formData.set('folder', curF);
+    // Folder panel: file the upload into the currently open folder (any tab).
+    const openFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+    if (openFolderId) formData.set('folder', openFolderId);
+    if (currentTab === 4) {
+      const accredForUpload = categories.find((c) => c.name === 'Accreditation');
+      if (accredForUpload) formData.set('category_id', accredForUpload.id);
     }
     // Only add cohort_id for cohort/individual scope documents
     if ((uploadForm.scope === 'cohort' || uploadForm.scope === 'individual') && uploadForm.cohort_id) {
@@ -597,18 +597,20 @@ const DocumentManagement = () => {
 
   const getTabDocuments = () => {
     const scopes = ['individual', 'cohort', 'program', 'general'];
-    // Tab 4 = Accreditation: its own area, filtered to the Accreditation section
-    // and the current folder level (file-system style).
+    const curFolder = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+    // Every tab is a file system: show only the docs at the current folder level
+    // (root = docs with no folder).
     if (currentTab === 4) {
       const accredCat = categories.find((c) => c.name === 'Accreditation');
       if (!accredCat) return [];
-      const curFolder = folderPath.length ? folderPath[folderPath.length - 1].id : null;
       return documents.filter(
         (d) => String(d.category || '') === String(accredCat.id)
           && String(d.folder || '') === String(curFolder || ''),
       );
     }
-    return getDocumentsByScope(scopes[currentTab]);
+    return getDocumentsByScope(scopes[currentTab]).filter(
+      (d) => String(d.folder || '') === String(curFolder || ''),
+    );
   };
 
   const getTabLabel = (index) => {
@@ -634,45 +636,49 @@ const DocumentManagement = () => {
     setCurrentTab(newValue);
   };
 
+  const FOLDER_SCOPES = ['individual', 'cohort', 'program', 'general'];
   const currentFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
 
-  const fetchFolders = async (catId, parentId) => {
-    if (!catId) { setFolders([]); return; }
+  // The folder "location" for the current tab: Accreditation (tab 4) is keyed by
+  // its section/category; the scope tabs (0-3) are keyed by their scope.
+  const folderContext = () => {
+    if (currentTab === 4) {
+      const ac = categories.find((c) => c.name === 'Accreditation');
+      return ac ? { category: ac.id } : null;
+    }
+    return { scope: FOLDER_SCOPES[currentTab] };
+  };
+
+  const fetchFolders = async (parentId) => {
+    const ctx = folderContext();
+    if (!ctx) { setFolders([]); return; }
     const authToken = userInfo?.token || userInfo?.access;
+    const params = new URLSearchParams(ctx);
+    params.set('parent', parentId || 'root');
     try {
-      const res = await axios.get(
-        `${API_BASE}/api/folders/?category=${catId}&parent=${parentId || 'root'}`,
+      const res = await axios.get(`${API_BASE}/api/folders/?${params.toString()}`,
         { headers: { Authorization: `Bearer ${authToken}` } });
       setFolders(res.data || []);
     } catch (e) { setFolders([]); }
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { fetchFolders(folderCat, currentFolderId); }, [folderCat, folderPath]);
-
-  // Tab 4 = Accreditation → the folder view is locked to the Accreditation section.
+  useEffect(() => { fetchFolders(currentFolderId); }, [currentTab, folderPath, categories]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (currentTab === 4) {
-      const ac = categories.find((c) => c.name === 'Accreditation');
-      setFolderCat(ac ? ac.id : '');
-    } else {
-      setFolderCat('');
-    }
-    setFolderPath([]);
-  }, [currentTab, categories]);
+  useEffect(() => { setFolderPath([]); }, [currentTab]);
 
   const createFolder = async () => {
     const name = newFolderName.trim();
-    if (!name || !folderCat) return;
+    const ctx = folderContext();
+    if (!name || !ctx) return;
     setCreatingFolder(true);
     const authToken = userInfo?.token || userInfo?.access;
     try {
       await axios.post(`${API_BASE}/api/folders/`,
-        { name, category: folderCat, parent: currentFolderId || null },
+        { name, parent: currentFolderId || null, ...ctx },
         { headers: { Authorization: `Bearer ${authToken}` } });
       setNewFolderName('');
-      fetchFolders(folderCat, currentFolderId);
+      fetchFolders(currentFolderId);
       setSnackbar({ open: true, message: 'Folder created.', severity: 'success' });
     } catch (e) {
       setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not create folder.', severity: 'error' });
@@ -722,43 +728,45 @@ const DocumentManagement = () => {
           </Tabs>
         </Box>
 
-        {/* ── Accreditation folders (only under the Accreditation tab) ── */}
-        {currentTab === 4 && (
-          <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography variant="subtitle2" sx={{ mr: 1 }}>📁 Accreditation folders</Typography>
-              <TextField size="small" label="New folder name" value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') createFolder(); }} sx={{ minWidth: 220 }} />
-              <Button variant="outlined" size="small" startIcon={<AddIcon />}
-                disabled={creatingFolder || !newFolderName.trim() || !folderCat} onClick={createFolder}>
-                New Folder
+        {/* ── Folders — every tab has its own folder tree ── */}
+        <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="subtitle2" sx={{ mr: 1 }}>
+              📁 {['Individual Students', 'Cohort Documents', 'Program Materials', 'General Resources', 'Accreditation'][currentTab]} folders
+            </Typography>
+            <TextField size="small" label="New folder name" value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') createFolder(); }} sx={{ minWidth: 220 }} />
+            <Button variant="outlined" size="small" startIcon={<AddIcon />}
+              disabled={creatingFolder || !newFolderName.trim()} onClick={createFolder}>
+              New Folder
+            </Button>
+          </Box>
+          <Box sx={{ mt: 1.5 }}>
+            <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
+              <Button size="small" onClick={() => setFolderPath([])}>
+                {['Individual Students', 'Cohort Documents', 'Program Materials', 'General Resources', 'Accreditation'][currentTab]}
               </Button>
+              {folderPath.map((f, i) => (
+                <React.Fragment key={f.id}>
+                  <Typography variant="body2" color="text.secondary">/</Typography>
+                  <Button size="small" onClick={() => setFolderPath(folderPath.slice(0, i + 1))}>{f.name}</Button>
+                </React.Fragment>
+              ))}
             </Box>
-            <Box sx={{ mt: 1.5 }}>
-              <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
-                <Button size="small" onClick={() => setFolderPath([])}>Accreditation</Button>
-                {folderPath.map((f, i) => (
-                  <React.Fragment key={f.id}>
-                    <Typography variant="body2" color="text.secondary">/</Typography>
-                    <Button size="small" onClick={() => setFolderPath(folderPath.slice(0, i + 1))}>{f.name}</Button>
-                  </React.Fragment>
-                ))}
-              </Box>
-              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                {folders.length === 0 && (
-                  <Typography variant="body2" color="text.secondary">No folders here yet — create one above.</Typography>
-                )}
-                {folders.map((f) => (
-                  <Button key={f.id} variant="contained" color="inherit" size="small"
-                    onClick={() => setFolderPath([...folderPath, { id: f.id, name: f.name }])}>
-                    📁 {f.name}{f.subfolder_count ? ` (${f.subfolder_count})` : ''}
-                  </Button>
-                ))}
-              </Box>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              {folders.length === 0 && (
+                <Typography variant="body2" color="text.secondary">No folders here yet — create one above.</Typography>
+              )}
+              {folders.map((f) => (
+                <Button key={f.id} variant="contained" color="inherit" size="small"
+                  onClick={() => setFolderPath([...folderPath, { id: f.id, name: f.name }])}>
+                  📁 {f.name}{f.subfolder_count ? ` (${f.subfolder_count})` : ''}
+                </Button>
+              ))}
             </Box>
           </Box>
-        )}
+        </Box>
 
         {/* Student Name Search Bar - Only show for Individual Students tab */}
         {currentTab === 0 && (

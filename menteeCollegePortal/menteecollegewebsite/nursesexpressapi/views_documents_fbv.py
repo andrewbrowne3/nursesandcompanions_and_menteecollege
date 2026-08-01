@@ -525,9 +525,12 @@ def folders_list_create(request):
     if request.method == "GET":
         qs = DocumentFolder.objects.all()
         cat = request.GET.get("category")
+        scope = request.GET.get("scope")
         parent = request.GET.get("parent")
         if cat:
             qs = qs.filter(category_id=cat)
+        if scope:
+            qs = qs.filter(scope=scope)
         if parent in ("root", ""):
             qs = qs.filter(parent__isnull=True)
         elif parent:
