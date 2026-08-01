@@ -56,6 +56,12 @@ const DocumentManagement = () => {
   const [loading, setLoading] = useState(false);
   const [cohortsLoading, setCohortsLoading] = useState(false);
   const [currentTab, setCurrentTab] = useState(0); // Tab state for document organization
+  // ── Folder manager (folders within sections, and within folders) ──
+  const [folderCat, setFolderCat] = useState('');       // selected section (DocumentCategory id)
+  const [folderPath, setFolderPath] = useState([]);      // breadcrumb [{id,name}] into nested folders
+  const [folders, setFolders] = useState([]);            // folders at the current level
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
   
   // Get user info from Redux store for authentication
   const userLogin = useSelector((state) => state.userLogin);
@@ -604,6 +610,39 @@ const DocumentManagement = () => {
     setCurrentTab(newValue);
   };
 
+  const currentFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+
+  const fetchFolders = async (catId, parentId) => {
+    if (!catId) { setFolders([]); return; }
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      const res = await axios.get(
+        `${API_BASE}/api/folders/?category=${catId}&parent=${parentId || 'root'}`,
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      setFolders(res.data || []);
+    } catch (e) { setFolders([]); }
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchFolders(folderCat, currentFolderId); }, [folderCat, folderPath]);
+
+  const createFolder = async () => {
+    const name = newFolderName.trim();
+    if (!name || !folderCat) return;
+    setCreatingFolder(true);
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      await axios.post(`${API_BASE}/api/folders/`,
+        { name, category: folderCat, parent: currentFolderId || null },
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      setNewFolderName('');
+      fetchFolders(folderCat, currentFolderId);
+      setSnackbar({ open: true, message: 'Folder created.', severity: 'success' });
+    } catch (e) {
+      setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not create folder.', severity: 'error' });
+    } finally { setCreatingFolder(false); }
+  };
+
   return (
     <Box sx={{ p: 3 }}>
       <Paper sx={{ p: 3 }}>
@@ -644,6 +683,56 @@ const DocumentManagement = () => {
             <Tab label={getTabLabel(2)} />
             <Tab label={getTabLabel(3)} />
           </Tabs>
+        </Box>
+
+        {/* ── Folder manager: folders within sections, and within folders ── */}
+        <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="subtitle2" sx={{ mr: 1 }}>📁 Folders</Typography>
+            <TextField select size="small" label="Section" value={folderCat}
+              onChange={(e) => { setFolderCat(e.target.value); setFolderPath([]); }}
+              sx={{ minWidth: 220 }}>
+              <MenuItem value=""><em>Choose a section…</em></MenuItem>
+              {categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+            </TextField>
+            {folderCat && (
+              <>
+                <TextField size="small" label="New folder name" value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') createFolder(); }} sx={{ minWidth: 200 }} />
+                <Button variant="outlined" size="small" startIcon={<AddIcon />}
+                  disabled={creatingFolder || !newFolderName.trim()} onClick={createFolder}>
+                  New Folder
+                </Button>
+              </>
+            )}
+          </Box>
+          {folderCat && (
+            <Box sx={{ mt: 1.5 }}>
+              <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
+                <Button size="small" onClick={() => setFolderPath([])}>
+                  {categories.find((c) => c.id === folderCat)?.name || 'Section'}
+                </Button>
+                {folderPath.map((f, i) => (
+                  <React.Fragment key={f.id}>
+                    <Typography variant="body2" color="text.secondary">/</Typography>
+                    <Button size="small" onClick={() => setFolderPath(folderPath.slice(0, i + 1))}>{f.name}</Button>
+                  </React.Fragment>
+                ))}
+              </Box>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                {folders.length === 0 && (
+                  <Typography variant="body2" color="text.secondary">No folders here yet — create one above.</Typography>
+                )}
+                {folders.map((f) => (
+                  <Button key={f.id} variant="contained" color="inherit" size="small"
+                    onClick={() => setFolderPath([...folderPath, { id: f.id, name: f.name }])}>
+                    📁 {f.name}{f.subfolder_count ? ` (${f.subfolder_count})` : ''}
+                  </Button>
+                ))}
+              </Box>
+            </Box>
+          )}
         </Box>
 
         {/* Student Name Search Bar - Only show for Individual Students tab */}
