@@ -131,7 +131,7 @@ class StudentDocumentUploadSerializer(serializers.Serializer):
     category_id = serializers.UUIDField(required=False, allow_null=True)
     cohort_id = serializers.UUIDField(required=False, allow_null=True)  # Optional for program/general scope
     scope = serializers.ChoiceField(
-        choices=['individual', 'cohort', 'program', 'general'],
+        choices=['individual', 'cohort', 'program', 'general', 'accreditation'],
         default='cohort'
     )
     file = serializers.FileField(required=False)

@@ -1420,6 +1420,7 @@ class StudentDocument(models.Model):
         ("cohort", "Entire Cohort"),
         ("program", "Program-wide"),
         ("general", "General/All Programs"),
+        ("accreditation", "Accreditation"),
     )
 
     id = models.UUIDField(

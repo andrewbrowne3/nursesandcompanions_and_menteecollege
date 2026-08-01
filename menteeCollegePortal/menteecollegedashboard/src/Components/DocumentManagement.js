@@ -444,10 +444,6 @@ const DocumentManagement = () => {
     // Folder panel: file the upload into the currently open folder (any tab).
     const openFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
     if (openFolderId) formData.set('folder', openFolderId);
-    if (currentTab === 4) {
-      const accredForUpload = categories.find((c) => c.name === 'Accreditation');
-      if (accredForUpload) formData.set('category_id', accredForUpload.id);
-    }
     // Only add cohort_id for cohort/individual scope documents
     if ((uploadForm.scope === 'cohort' || uploadForm.scope === 'individual') && uploadForm.cohort_id) {
       formData.append('cohort_id', uploadForm.cohort_id);
@@ -596,39 +592,18 @@ const DocumentManagement = () => {
   };
 
   const getTabDocuments = () => {
-    const scopes = ['individual', 'cohort', 'program', 'general'];
+    const scopes = ['individual', 'cohort', 'program', 'general', 'accreditation'];
     const curFolder = folderPath.length ? folderPath[folderPath.length - 1].id : null;
-    // Every tab is a file system: show only the docs at the current folder level
-    // (root = docs with no folder).
-    if (currentTab === 4) {
-      const accredCat = categories.find((c) => c.name === 'Accreditation');
-      if (!accredCat) return [];
-      return documents.filter(
-        (d) => String(d.category || '') === String(accredCat.id)
-          && String(d.folder || '') === String(curFolder || ''),
-      );
-    }
+    // Every tab is a scope + a file system: only docs at the current folder level.
     return getDocumentsByScope(scopes[currentTab]).filter(
       (d) => String(d.folder || '') === String(curFolder || ''),
     );
   };
 
   const getTabLabel = (index) => {
-    const labels = [
-      'Individual Students',
-      'Cohort Documents',
-      'Program Materials',
-      'General Resources',
-      'Accreditation',
-    ];
-    const scopes = ['individual', 'cohort', 'program', 'general'];
-    let count;
-    if (index === 4) {
-      const ac = categories.find((c) => c.name === 'Accreditation');
-      count = ac ? documents.filter((d) => String(d.category || '') === String(ac.id)).length : 0;
-    } else {
-      count = getDocumentsByScope(scopes[index]).length;
-    }
+    const labels = ['Individual Students', 'Cohort Documents', 'Program Materials', 'General Resources', 'Accreditation'];
+    const scopes = ['individual', 'cohort', 'program', 'general', 'accreditation'];
+    const count = getDocumentsByScope(scopes[index]).length;
     return `${labels[index]} (${count})`;
   };
 
@@ -636,17 +611,36 @@ const DocumentManagement = () => {
     setCurrentTab(newValue);
   };
 
-  const FOLDER_SCOPES = ['individual', 'cohort', 'program', 'general'];
+  const FOLDER_SCOPES = ['individual', 'cohort', 'program', 'general', 'accreditation'];
   const currentFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
 
-  // The folder "location" for the current tab: Accreditation (tab 4) is keyed by
-  // its section/category; the scope tabs (0-3) are keyed by their scope.
-  const folderContext = () => {
-    if (currentTab === 4) {
-      const ac = categories.find((c) => c.name === 'Accreditation');
-      return ac ? { category: ac.id } : null;
+  // Every tab is a scope (incl. Accreditation) → folders are keyed by that scope.
+  const folderContext = () => ({ scope: FOLDER_SCOPES[currentTab] });
+
+  const renameFolder = async (f) => {
+    const name = (window.prompt('Rename folder:', f.name) || '').trim();
+    if (!name || name === f.name) return;
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      await axios.patch(`${API_BASE}/api/folders/${f.id}/`, { name },
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      fetchFolders(currentFolderId);
+    } catch (e) {
+      setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not rename folder.', severity: 'error' });
     }
-    return { scope: FOLDER_SCOPES[currentTab] };
+  };
+
+  const deleteFolder = async (f) => {
+    if (!window.confirm(`Delete folder "${f.name}"? Documents inside it will not be deleted, but they'll no longer be in this folder.`)) return;
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      await axios.delete(`${API_BASE}/api/folders/${f.id}/`,
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      fetchFolders(currentFolderId);
+      setSnackbar({ open: true, message: 'Folder deleted.', severity: 'success' });
+    } catch (e) {
+      setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not delete folder.', severity: 'error' });
+    }
   };
 
   const fetchFolders = async (parentId) => {
@@ -706,8 +700,13 @@ const DocumentManagement = () => {
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={() => {
-                  console.log('Opening upload dialog, cohorts state:', cohorts);
-                  console.log('User info:', userInfo);
+                  // Default the scope to the current tab; Accreditation is private by default.
+                  const scopeForTab = ['individual', 'cohort', 'program', 'general', 'accreditation'][currentTab];
+                  setUploadForm((prev) => ({
+                    ...prev,
+                    scope: scopeForTab,
+                    is_public: scopeForTab !== 'accreditation',
+                  }));
                   setUploadDialogOpen(true);
                 }}
               >
@@ -759,10 +758,16 @@ const DocumentManagement = () => {
                 <Typography variant="body2" color="text.secondary">No folders here yet — create one above.</Typography>
               )}
               {folders.map((f) => (
-                <Button key={f.id} variant="contained" color="inherit" size="small"
-                  onClick={() => setFolderPath([...folderPath, { id: f.id, name: f.name }])}>
-                  📁 {f.name}{f.subfolder_count ? ` (${f.subfolder_count})` : ''}
-                </Button>
+                <Box key={f.id} sx={{ display: 'flex', alignItems: 'center', border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+                  <Button size="small" color="inherit" sx={{ minWidth: 0, pl: 1 }}
+                    onClick={() => setFolderPath([...folderPath, { id: f.id, name: f.name }])}>
+                    📁 {f.name}{f.subfolder_count ? ` (${f.subfolder_count})` : ''}
+                  </Button>
+                  <Button size="small" title="Rename folder" sx={{ minWidth: 0, px: 0.5 }}
+                    onClick={() => renameFolder(f)}>✏️</Button>
+                  <Button size="small" title="Delete folder" color="error" sx={{ minWidth: 0, px: 0.5 }}
+                    onClick={() => deleteFolder(f)}>🗑</Button>
+                </Box>
               ))}
             </Box>
           </Box>
@@ -1007,11 +1012,13 @@ const DocumentManagement = () => {
                 <Select
                   value={uploadForm.scope}
                   onChange={(e) => {
-                    setUploadForm({ 
-                      ...uploadForm, 
-                      scope: e.target.value, 
+                    const s = e.target.value;
+                    setUploadForm({
+                      ...uploadForm,
+                      scope: s,
                       cohort_id: '',
-                      student_username: '' 
+                      student_username: '',
+                      is_public: s !== 'accreditation',  // accreditation = internal by default
                     });
                   }}
                   label="Document Scope"
@@ -1020,6 +1027,7 @@ const DocumentManagement = () => {
                   <MenuItem value="cohort">Entire Cohort</MenuItem>
                   <MenuItem value="program">Program-wide</MenuItem>
                   <MenuItem value="general">General/All Programs</MenuItem>
+                  <MenuItem value="accreditation">Accreditation (internal)</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
@@ -1115,16 +1123,36 @@ const DocumentManagement = () => {
                 style={{ display: 'none' }}
                 id="file-upload"
               />
-              <label htmlFor="file-upload">
-                <Button
-                  variant="outlined"
-                  component="span"
-                  startIcon={<UploadIcon />}
-                  fullWidth
-                >
-                  {uploadForm.file ? uploadForm.file.name : 'Choose File'}
-                </Button>
-              </label>
+              <Box
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+                  if (!file) return;
+                  setUploadForm((prev) => ({
+                    ...prev,
+                    file,
+                    title: (prev.title && prev.title.trim())
+                      ? prev.title
+                      : file.name.replace(/\.[^.]+$/, ''),
+                  }));
+                }}
+                sx={{ border: '2px dashed', borderColor: 'divider', borderRadius: 1, p: 2, textAlign: 'center' }}
+              >
+                <label htmlFor="file-upload">
+                  <Button
+                    variant="outlined"
+                    component="span"
+                    startIcon={<UploadIcon />}
+                    fullWidth
+                  >
+                    {uploadForm.file ? uploadForm.file.name : 'Choose File'}
+                  </Button>
+                </label>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                  or drag &amp; drop a file here
+                </Typography>
+              </Box>
             </Grid>
             <Grid item xs={12}>
               <FormControlLabel
