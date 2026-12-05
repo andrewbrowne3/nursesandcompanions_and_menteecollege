@@ -24,7 +24,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     // Define email addresses to send form data to
     $email1 = "andrewb.andrewslearning@gmail.com";
-    $email2 = "Admissions@menteecollege.org";
+    $email2 = "info@menteecollege.com";
 
     // Prepare email body
     $body = "First Name: $first_name\n".

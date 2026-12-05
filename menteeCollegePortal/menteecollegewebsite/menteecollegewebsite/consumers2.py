@@ -265,6 +265,7 @@ This is an automated message from the Mentee College chat system.
                 "andrewbrowne161@gmail.com",
                 "erica.s.browne@gmail.com",
                 "faron.wiseman@outlook.com",
+                "marketing@menteecollege.com",
             ]  # Add your recipient list here
 
             try:

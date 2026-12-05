@@ -178,7 +178,7 @@ const Mybill = () => {
                 </Typography>
                 <Typography variant="body2">
                   You are not currently enrolled in any programs. Please submit an application
-                  or contact our admissions team at admissions@menteecollege.com or (770) 931-5020.
+                  or contact us at info@menteecollege.com or (770) 931-5020.
                 </Typography>
               </Alert>
             )}

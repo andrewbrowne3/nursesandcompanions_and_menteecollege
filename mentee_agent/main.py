@@ -11,6 +11,14 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("mentee_agent.main")
 
 
+class _EmptyCollection:
+    def count(self):
+        return 0
+
+    def query(self, **kwargs):
+        return {"documents": [[]], "metadatas": [[]], "distances": [[]]}
+
+
 def run():
     openai_api_key = os.environ.get("OPENAI_API_KEY", "")
     request_api_key = os.environ.get("MENTEE_AGENT_API_KEY", "")
@@ -24,7 +32,13 @@ def run():
 
     # Load FAQ embeddings into ChromaDB
     logger.info("Loading FAQ embeddings...")
-    faq_collection = load_faq_collection(openai_api_key, force_rebuild=force_rebuild)
+    try:
+        faq_collection = load_faq_collection(openai_api_key, force_rebuild=force_rebuild)
+    except Exception as e:
+        # Keep the chat (and lead capture) up even if embeddings can't be built,
+        # e.g. OpenAI out of credits. FAQ lookups just return nothing.
+        logger.error(f"FAQ embeddings unavailable, starting without them: {e}")
+        faq_collection = _EmptyCollection()
     programs = get_all_programs()
     logger.info(f"Loaded {faq_collection.count()} FAQ chunks for {len(programs)} programs")
 

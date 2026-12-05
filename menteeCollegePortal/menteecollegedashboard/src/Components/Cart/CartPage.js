@@ -157,7 +157,7 @@ const CartPage = () => {
                   <Button
                     variant="outlined"
                     fullWidth
-                    onClick={() => window.open('mailto:admissions@menteecollege.com', '_blank')}
+                    onClick={() => window.open('mailto:info@menteecollege.com', '_blank')}
                   >
                     Contact Admissions
                   </Button>
