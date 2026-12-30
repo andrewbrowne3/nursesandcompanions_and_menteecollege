@@ -24,6 +24,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Automatically open chat popup after 5 seconds
     setTimeout(openChat, 2000);
 
+    // Links to index.html#chat (from the FAQ pages) open it right away
+    if (window.location.hash === '#chat') openChat();
+
     // Open chat manually
     openChatButton.addEventListener('click', () => {
         if (!chatOpened) {
