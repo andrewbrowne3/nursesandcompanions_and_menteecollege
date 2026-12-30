@@ -33,6 +33,7 @@
 			<link rel="stylesheet" href="css/owl.carousel.css">
 			<link rel="stylesheet" href="css/jquery-ui.css">
 			<link rel="stylesheet" href="css/main.css">
+		<link rel="stylesheet" href="css/question-form.css">
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-CKKLHYL677"></script>
 <script>
@@ -202,24 +203,46 @@
 							</div>
 						</div>
 						<div class="col-lg-8">
-							<form class="form-area contact-form text-right" id="myForm" action="mail.php" method="post">
-								<div class="row">
-									<div class="col-lg-6 form-group">
-										<input name="name" placeholder="Enter your name" onfocus="this.placeholder = ''" onblur="this.placeholder = 'Enter your name'" class="common-input mb-20 form-control" required="" type="text">
-
-										<input name="email" placeholder="Enter email address" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{1,63}$" onfocus="this.placeholder = ''" onblur="this.placeholder = 'Enter email address'" class="common-input mb-20 form-control" required="" type="email">
-
-										<input name="subject" placeholder="Enter subject" onfocus="this.placeholder = ''" onblur="this.placeholder = 'Enter subject'" class="common-input mb-20 form-control" required="" type="text">
-									</div>
-									<div class="col-lg-6 form-group">
-										<textarea class="common-textarea form-control" name="message" placeholder="Enter Messege" onfocus="this.placeholder = ''" onblur="this.placeholder = 'Enter Messege'" required=""></textarea>
-									</div>
-									<div class="col-lg-12">
-										<div class="alert-msg" style="text-align: left;"></div>
-										<button class="genric-btn primary" style="float: right;">Send Message</button>
-									</div>
-								</div>
-							</form>
+							<h3 class="mt-4 mb-20">Ask a Question</h3>
+<form class="question-form" id="questionForm">
+	<div class="row">
+		<div class="col-md-6 form-group">
+			<label for="q-name">Name</label>
+			<input class="form-control" id="q-name" name="name" type="text" autocomplete="name" maxlength="100" required>
+		</div>
+		<div class="col-md-6 form-group">
+			<label for="q-email">Email</label>
+			<input class="form-control" id="q-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+		</div>
+		<div class="col-md-6 form-group">
+			<label for="q-phone">Phone <span class="optional">(optional)</span></label>
+			<input class="form-control" id="q-phone" name="phone" type="tel" autocomplete="tel" maxlength="20">
+		</div>
+		<div class="col-md-6 form-group">
+			<label for="q-program">Program <span class="optional">(optional)</span></label>
+			<select class="form-control" id="q-program" name="program">
+				<option value="">Not sure / general question</option>
+				<option>Nurse Aide (CNA)</option>
+				<option>Practical Nursing</option>
+				<option>EKG Technician</option>
+				<option>Medical Assistant (Certificate)</option>
+				<option>Medical Billing and Coding</option>
+				<option>Patient Care Technician</option>
+				<option>Phlebotomy</option>
+				<option>CPR</option>
+				<option>Other</option>
+			</select>
+		</div>
+		<div class="col-12 form-group">
+			<label for="q-question">Your question</label>
+			<textarea class="form-control" id="q-question" name="question" rows="5" maxlength="1000" required></textarea>
+		</div>
+		<div class="col-12">
+			<button type="submit" class="genric-btn primary">Email My Question</button>
+			<div class="question-form-status" role="status"></div>
+		</div>
+	</div>
+</form>
 						</div>
 					</div>
 				</div>
@@ -285,6 +308,7 @@
 			<script src="js/owl.carousel.min.js"></script>
 			<script src="js/mail-script.js"></script>
 			<script src="js/main.js"></script>
+<script src="js/question-form.js"></script>
 			<script src="js/cookieConsent.js"></script>
 
 		

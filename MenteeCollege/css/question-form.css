@@ -1,0 +1,9 @@
+.question-form { text-align: left; }
+.question-form label { display: block; margin-bottom: 6px; color: #222; font-weight: 500; }
+.question-form .optional { color: #666; font-weight: 400; }
+.question-form .form-control, .question-form select.form-control:not([size]):not([multiple]) { height: 44px; font-size: 16px; border-radius: 3px; }
+.question-form textarea.form-control { height: auto; min-height: 140px; }
+.question-form .form-control:focus { border-color: #f7631b; box-shadow: 0 0 0 2px rgba(247, 99, 27, .25); }
+.question-form button { font-size: 15px; cursor: pointer; }
+.question-form-status { margin-top: 16px; color: #222; }
+.question-form-status:empty { display: none; }
