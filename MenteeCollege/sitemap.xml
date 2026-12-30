@@ -22,6 +22,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://menteecollege.com/ask-a-question.html</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://menteecollege.com/Application.html</loc>
     <lastmod>2025-01-01</lastmod>
     <changefreq>monthly</changefreq>
