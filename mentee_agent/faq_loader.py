@@ -135,26 +135,27 @@ def build_chunks(faq_dir=None):
 def load_faq_collection(openai_api_key, faq_dir=None, force_rebuild=False):
     """Load or build the ChromaDB collection with FAQ embeddings."""
     chroma_client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    openai_ef = embedding_functions.OpenAIEmbeddingFunction(
-        api_key=openai_api_key,
-        model_name="text-embedding-3-small",
+    # Local, open-source embeddings (sentence-transformers all-MiniLM-L6-v2): CPU-only,
+    # no API key, no OpenAI. `openai_api_key` is accepted for compatibility but unused.
+    local_ef = embedding_functions.SentenceTransformerEmbeddingFunction(
+        model_name="all-MiniLM-L6-v2"
     )
 
-    existing = [c.name for c in chroma_client.list_collections()]
-    if "mentee_faq" in existing and not force_rebuild:
-        collection = chroma_client.get_collection("mentee_faq", embedding_function=openai_ef)
-        if collection.count() > 0:
-            logger.info(f"Loaded existing ChromaDB collection with {collection.count()} documents")
-            return collection
-        # Collection exists but is empty, rebuild
-        chroma_client.delete_collection("mentee_faq")
+    if not force_rebuild and "mentee_faq" in [c.name for c in chroma_client.list_collections()]:
+        try:
+            collection = chroma_client.get_collection("mentee_faq", embedding_function=local_ef)
+            if collection.count() > 0:
+                logger.info(f"Loaded existing ChromaDB collection with {collection.count()} documents")
+                return collection
+        except Exception as e:
+            logger.info(f"Rebuilding FAQ collection (existing one unusable: {e})")
 
-    if "mentee_faq" in existing and force_rebuild:
+    if "mentee_faq" in [c.name for c in chroma_client.list_collections()]:
         chroma_client.delete_collection("mentee_faq")
 
     collection = chroma_client.create_collection(
         name="mentee_faq",
-        embedding_function=openai_ef,
+        embedding_function=local_ef,
     )
 
     chunks = build_chunks(faq_dir)

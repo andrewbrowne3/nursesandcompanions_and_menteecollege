@@ -54,6 +54,8 @@ INSTALLED_APPS = [
     "corsheaders",
     "storages",
     "channels",
+    "django_celery_beat",
+    "messaging",
 ]
 
 REST_FRAMEWORK = {
@@ -261,8 +263,8 @@ STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
 MEDIA_URL = "/Mentee_College_api_media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
-STATICFILES_STORAGE = "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"
-STATICFILES_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
+STATICFILES_STORAGE = "django.contrib.staticfiles.storage.StaticFilesStorage"
+# STATICFILES_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
 
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, "static"),
@@ -304,8 +306,8 @@ EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = "mail.privateemail.com"
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
-EMAIL_HOST_USER = "Admissions@menteecollege.com"
-EMAIL_HOST_PASSWORD = "Mentee#1292"
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="Admissions@menteecollege.com")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 
 # Add CSRF_TRUSTED_ORIGINS setting
 CSRF_TRUSTED_ORIGINS = [
@@ -316,10 +318,30 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:55247",
 ]
 
-TWILIO_ACCOUNT_SID = "ACb3a328a23b092375612bd2722dt"  # Your Account SID
-TWILIO_AUTH_TOKEN = "7dfc3ca55f729d72430e1ba3584778e"  # Your Auth Token
-TWILIO_PHONE_NUMBER = "+17433309488"  # Your Twilio phone number
+TWILIO_ACCOUNT_SID = config("TWILIO_ACCOUNT_SID", default="")  # set in .env
+TWILIO_AUTH_TOKEN = config("TWILIO_AUTH_TOKEN", default="")  # set in .env (current creds invalid)
+TWILIO_PHONE_NUMBER = config("TWILIO_PHONE_NUMBER", default="")
 SMS_BROADCAST_TO_NUMBERS = [
     "+23XXXXXXXXXXX",
     "+23XXXXXXXXXXX",  # use the format +1XXXXXXXXXX
 ]
+
+# --- Celery (messaging: triggered + timed student sends) ---
+# DEDICATED Redis on :6380 (env-overridable) — deliberately NOT the shared
+# Channels Redis on :6379, so this never interferes with real-time chat.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://127.0.0.1:6380/0")
+CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://127.0.0.1:6380/1")
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = "America/New_York"
+CELERY_ENABLE_UTC = False
+# Admin-editable schedules (django_celery_beat) + the static scan below.
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+CELERY_BEAT_SCHEDULE = {
+    "messaging-run-due-scan": {
+        "task": "messaging.tasks.run_due_scan",
+        "schedule": 60.0,  # every minute: evaluate triggers + send due messages
+    },
+}

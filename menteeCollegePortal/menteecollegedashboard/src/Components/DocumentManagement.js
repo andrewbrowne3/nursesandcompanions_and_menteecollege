@@ -56,6 +56,11 @@ const DocumentManagement = () => {
   const [loading, setLoading] = useState(false);
   const [cohortsLoading, setCohortsLoading] = useState(false);
   const [currentTab, setCurrentTab] = useState(0); // Tab state for document organization
+  // ── Folder manager (folders per tab: scope tabs + Accreditation section) ──
+  const [folderPath, setFolderPath] = useState([]);      // breadcrumb [{id,name}] into nested folders
+  const [folders, setFolders] = useState([]);            // folders at the current level
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
   
   // Get user info from Redux store for authentication
   const userLogin = useSelector((state) => state.userLogin);
@@ -436,6 +441,9 @@ const DocumentManagement = () => {
     if (uploadForm.category_id) {
       formData.append('category_id', uploadForm.category_id);
     }
+    // Folder panel: file the upload into the currently open folder (any tab).
+    const openFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+    if (openFolderId) formData.set('folder', openFolderId);
     // Only add cohort_id for cohort/individual scope documents
     if ((uploadForm.scope === 'cohort' || uploadForm.scope === 'individual') && uploadForm.cohort_id) {
       formData.append('cohort_id', uploadForm.cohort_id);
@@ -584,24 +592,91 @@ const DocumentManagement = () => {
   };
 
   const getTabDocuments = () => {
-    const scopes = ['individual', 'cohort', 'program', 'general'];
-    return getDocumentsByScope(scopes[currentTab]);
+    const scopes = ['individual', 'cohort', 'program', 'general', 'accreditation'];
+    const curFolder = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+    // Every tab is a scope + a file system: only docs at the current folder level.
+    return getDocumentsByScope(scopes[currentTab]).filter(
+      (d) => String(d.folder || '') === String(curFolder || ''),
+    );
   };
 
   const getTabLabel = (index) => {
-    const labels = [
-      'Individual Students',
-      'Cohort Documents', 
-      'Program Materials',
-      'General Resources'
-    ];
-    const scopes = ['individual', 'cohort', 'program', 'general'];
+    const labels = ['Individual Students', 'Cohort Documents', 'Program Materials', 'General Resources', 'Accreditation'];
+    const scopes = ['individual', 'cohort', 'program', 'general', 'accreditation'];
     const count = getDocumentsByScope(scopes[index]).length;
     return `${labels[index]} (${count})`;
   };
 
   const handleTabChange = (event, newValue) => {
     setCurrentTab(newValue);
+  };
+
+  const FOLDER_SCOPES = ['individual', 'cohort', 'program', 'general', 'accreditation'];
+  const currentFolderId = folderPath.length ? folderPath[folderPath.length - 1].id : null;
+
+  // Every tab is a scope (incl. Accreditation) → folders are keyed by that scope.
+  const folderContext = () => ({ scope: FOLDER_SCOPES[currentTab] });
+
+  const renameFolder = async (f) => {
+    const name = (window.prompt('Rename folder:', f.name) || '').trim();
+    if (!name || name === f.name) return;
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      await axios.patch(`${API_BASE}/api/folders/${f.id}/`, { name },
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      fetchFolders(currentFolderId);
+    } catch (e) {
+      setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not rename folder.', severity: 'error' });
+    }
+  };
+
+  const deleteFolder = async (f) => {
+    if (!window.confirm(`Delete folder "${f.name}"? Documents inside it will not be deleted, but they'll no longer be in this folder.`)) return;
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      await axios.delete(`${API_BASE}/api/folders/${f.id}/`,
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      fetchFolders(currentFolderId);
+      setSnackbar({ open: true, message: 'Folder deleted.', severity: 'success' });
+    } catch (e) {
+      setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not delete folder.', severity: 'error' });
+    }
+  };
+
+  const fetchFolders = async (parentId) => {
+    const ctx = folderContext();
+    if (!ctx) { setFolders([]); return; }
+    const authToken = userInfo?.token || userInfo?.access;
+    const params = new URLSearchParams(ctx);
+    params.set('parent', parentId || 'root');
+    try {
+      const res = await axios.get(`${API_BASE}/api/folders/?${params.toString()}`,
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      setFolders(res.data || []);
+    } catch (e) { setFolders([]); }
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchFolders(currentFolderId); }, [currentTab, folderPath, categories]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setFolderPath([]); }, [currentTab]);
+
+  const createFolder = async () => {
+    const name = newFolderName.trim();
+    const ctx = folderContext();
+    if (!name || !ctx) return;
+    setCreatingFolder(true);
+    const authToken = userInfo?.token || userInfo?.access;
+    try {
+      await axios.post(`${API_BASE}/api/folders/`,
+        { name, parent: currentFolderId || null, ...ctx },
+        { headers: { Authorization: `Bearer ${authToken}` } });
+      setNewFolderName('');
+      fetchFolders(currentFolderId);
+      setSnackbar({ open: true, message: 'Folder created.', severity: 'success' });
+    } catch (e) {
+      setSnackbar({ open: true, message: e.response?.data?.detail || 'Could not create folder.', severity: 'error' });
+    } finally { setCreatingFolder(false); }
   };
 
   return (
@@ -625,8 +700,13 @@ const DocumentManagement = () => {
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={() => {
-                  console.log('Opening upload dialog, cohorts state:', cohorts);
-                  console.log('User info:', userInfo);
+                  // Default the scope to the current tab; Accreditation is private by default.
+                  const scopeForTab = ['individual', 'cohort', 'program', 'general', 'accreditation'][currentTab];
+                  setUploadForm((prev) => ({
+                    ...prev,
+                    scope: scopeForTab,
+                    is_public: scopeForTab !== 'accreditation',
+                  }));
                   setUploadDialogOpen(true);
                 }}
               >
@@ -643,7 +723,54 @@ const DocumentManagement = () => {
             <Tab label={getTabLabel(1)} />
             <Tab label={getTabLabel(2)} />
             <Tab label={getTabLabel(3)} />
+            <Tab label={getTabLabel(4)} />
           </Tabs>
+        </Box>
+
+        {/* ── Folders — every tab has its own folder tree ── */}
+        <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'grey.50' }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="subtitle2" sx={{ mr: 1 }}>
+              📁 {['Individual Students', 'Cohort Documents', 'Program Materials', 'General Resources', 'Accreditation'][currentTab]} folders
+            </Typography>
+            <TextField size="small" label="New folder name" value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') createFolder(); }} sx={{ minWidth: 220 }} />
+            <Button variant="outlined" size="small" startIcon={<AddIcon />}
+              disabled={creatingFolder || !newFolderName.trim()} onClick={createFolder}>
+              New Folder
+            </Button>
+          </Box>
+          <Box sx={{ mt: 1.5 }}>
+            <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
+              <Button size="small" onClick={() => setFolderPath([])}>
+                {['Individual Students', 'Cohort Documents', 'Program Materials', 'General Resources', 'Accreditation'][currentTab]}
+              </Button>
+              {folderPath.map((f, i) => (
+                <React.Fragment key={f.id}>
+                  <Typography variant="body2" color="text.secondary">/</Typography>
+                  <Button size="small" onClick={() => setFolderPath(folderPath.slice(0, i + 1))}>{f.name}</Button>
+                </React.Fragment>
+              ))}
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              {folders.length === 0 && (
+                <Typography variant="body2" color="text.secondary">No folders here yet — create one above.</Typography>
+              )}
+              {folders.map((f) => (
+                <Box key={f.id} sx={{ display: 'flex', alignItems: 'center', border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+                  <Button size="small" color="inherit" sx={{ minWidth: 0, pl: 1 }}
+                    onClick={() => setFolderPath([...folderPath, { id: f.id, name: f.name }])}>
+                    📁 {f.name}{f.subfolder_count ? ` (${f.subfolder_count})` : ''}
+                  </Button>
+                  <Button size="small" title="Rename folder" sx={{ minWidth: 0, px: 0.5 }}
+                    onClick={() => renameFolder(f)}>✏️</Button>
+                  <Button size="small" title="Delete folder" color="error" sx={{ minWidth: 0, px: 0.5 }}
+                    onClick={() => deleteFolder(f)}>🗑</Button>
+                </Box>
+              ))}
+            </Box>
+          </Box>
         </Box>
 
         {/* Student Name Search Bar - Only show for Individual Students tab */}
@@ -800,7 +927,7 @@ const DocumentManagement = () => {
                       <TableCell>{formatFileSize(doc.file_size)}</TableCell>
                       <TableCell>{doc.uploaded_by_name || 'Unknown'}</TableCell>
                       <TableCell>
-                        {new Date(doc.uploaded_at).toLocaleDateString()}
+                        {new Date(doc.uploaded_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
                       </TableCell>
                       <TableCell>
                         <Box>
@@ -885,11 +1012,13 @@ const DocumentManagement = () => {
                 <Select
                   value={uploadForm.scope}
                   onChange={(e) => {
-                    setUploadForm({ 
-                      ...uploadForm, 
-                      scope: e.target.value, 
+                    const s = e.target.value;
+                    setUploadForm({
+                      ...uploadForm,
+                      scope: s,
                       cohort_id: '',
-                      student_username: '' 
+                      student_username: '',
+                      is_public: s !== 'accreditation',  // accreditation = internal by default
                     });
                   }}
                   label="Document Scope"
@@ -898,6 +1027,7 @@ const DocumentManagement = () => {
                   <MenuItem value="cohort">Entire Cohort</MenuItem>
                   <MenuItem value="program">Program-wide</MenuItem>
                   <MenuItem value="general">General/All Programs</MenuItem>
+                  <MenuItem value="accreditation">Accreditation (internal)</MenuItem>
                 </Select>
               </FormControl>
             </Grid>
@@ -979,20 +1109,50 @@ const DocumentManagement = () => {
             <Grid item xs={12}>
               <input
                 type="file"
-                onChange={(e) => setUploadForm({ ...uploadForm, file: e.target.files[0] })}
+                onChange={(e) => {
+                  const file = e.target.files[0];
+                  setUploadForm((prev) => ({
+                    ...prev,
+                    file,
+                    // Auto-fill the title from the file name (minus extension) if empty.
+                    title: (prev.title && prev.title.trim())
+                      ? prev.title
+                      : (file ? file.name.replace(/\.[^.]+$/, '') : prev.title),
+                  }));
+                }}
                 style={{ display: 'none' }}
                 id="file-upload"
               />
-              <label htmlFor="file-upload">
-                <Button
-                  variant="outlined"
-                  component="span"
-                  startIcon={<UploadIcon />}
-                  fullWidth
-                >
-                  {uploadForm.file ? uploadForm.file.name : 'Choose File'}
-                </Button>
-              </label>
+              <Box
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+                  if (!file) return;
+                  setUploadForm((prev) => ({
+                    ...prev,
+                    file,
+                    title: (prev.title && prev.title.trim())
+                      ? prev.title
+                      : file.name.replace(/\.[^.]+$/, ''),
+                  }));
+                }}
+                sx={{ border: '2px dashed', borderColor: 'divider', borderRadius: 1, p: 2, textAlign: 'center' }}
+              >
+                <label htmlFor="file-upload">
+                  <Button
+                    variant="outlined"
+                    component="span"
+                    startIcon={<UploadIcon />}
+                    fullWidth
+                  >
+                    {uploadForm.file ? uploadForm.file.name : 'Choose File'}
+                  </Button>
+                </label>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                  or drag &amp; drop a file here
+                </Typography>
+              </Box>
             </Grid>
             <Grid item xs={12}>
               <FormControlLabel

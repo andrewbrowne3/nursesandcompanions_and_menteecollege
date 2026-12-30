@@ -20,14 +20,15 @@ class _EmptyCollection:
 
 
 def run():
-    openai_api_key = os.environ.get("OPENAI_API_KEY", "")
+    anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    openai_api_key = os.environ.get("OPENAI_API_KEY", "")  # used only for FAQ embeddings
     request_api_key = os.environ.get("MENTEE_AGENT_API_KEY", "")
     port = int(os.environ.get("MENTEE_AGENT_PORT", "5010"))
-    model = os.environ.get("MENTEE_AGENT_MODEL", "gpt-4o-mini-2024-07-18")
+    model = os.environ.get("MENTEE_AGENT_MODEL", "claude-haiku-5-5")
     force_rebuild = os.environ.get("REBUILD_EMBEDDINGS", "").lower() == "true"
 
-    if not openai_api_key:
-        logger.error("No OPENAI_API_KEY set. Export it or add to .env")
+    if not anthropic_api_key:
+        logger.error("No ANTHROPIC_API_KEY set. Export it or add to .env")
         sys.exit(1)
 
     # Load FAQ embeddings into ChromaDB
@@ -47,7 +48,7 @@ def run():
         faq_collection=faq_collection,
         programs=programs,
         request_api_key=request_api_key,
-        openai_api_key=openai_api_key,
+        llm_api_key=anthropic_api_key,
         model=model,
     )
 

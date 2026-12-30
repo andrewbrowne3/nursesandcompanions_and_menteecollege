@@ -4,6 +4,7 @@ services:
     build:
       context: ./menteeCollegePortal/menteecollegewebsite
       dockerfile: Dockerfile
+      network: host
     command: gunicorn menteecollegewebsite.wsgi:application --bind 0.0.0.0:8010 --workers 3 --timeout 120
     volumes:
       - ./db:/data/db
@@ -13,8 +14,6 @@ services:
       - ./menteeCollegePortal/menteecollegewebsite/menteecollegewebsite/.env
     environment:
       - REDIS_HOST=127.0.0.1
-    depends_on:
-      - redis
     restart: unless-stopped
     network_mode: host
 
@@ -23,6 +22,7 @@ services:
     build:
       context: ./menteeCollegePortal/menteecollegewebsite
       dockerfile: Dockerfile
+      network: host
     command: daphne -b 0.0.0.0 -p 8012 menteecollegewebsite.asgi:application
     volumes:
       - ./db:/data/db
@@ -32,8 +32,6 @@ services:
       - ./menteeCollegePortal/menteecollegewebsite/menteecollegewebsite/.env
     environment:
       - REDIS_HOST=127.0.0.1
-    depends_on:
-      - redis
     restart: unless-stopped
     network_mode: host
 
@@ -42,22 +40,66 @@ services:
     build:
       context: .
       dockerfile: mentee_agent/Dockerfile
+      network: host
     volumes:
       - ./db:/data/db
     environment:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - MENTEE_AGENT_PORT=5010
       - DB_PATH=/data/db/db.sqlite3
     restart: unless-stopped
     network_mode: host
 
-  # ---------- Redis ----------
-  redis:
+  # ---------- Messaging: DEDICATED Redis (broker) on :6380 ----------
+  # Separate process from the shared Channels Redis (:6379) — no interference.
+  # Disposable: no persistence; source of truth is the ScheduledMessage table.
+  messaging-redis:
     image: redis:7-alpine
-    volumes:
-      - redis-data:/data
+    command: redis-server --port 6380 --bind 127.0.0.1 --save "" --appendonly no
     restart: unless-stopped
     network_mode: host
 
-volumes:
-  redis-data:
+  # ---------- Messaging: Celery worker (delivers email/SMS) ----------
+  messaging-worker:
+    build:
+      context: ./menteeCollegePortal/menteecollegewebsite
+      dockerfile: Dockerfile
+      network: host
+    command: celery -A menteecollegewebsite worker --loglevel=info
+    volumes:
+      - ./db:/data/db
+      - ./menteeCollegePortal/menteecollegewebsite/staticfiles:/app/staticfiles
+      - ./menteeCollegePortal/menteecollegewebsite/media:/app/media
+    env_file:
+      - ./menteeCollegePortal/menteecollegewebsite/menteecollegewebsite/.env
+    environment:
+      - REDIS_HOST=127.0.0.1
+      - CELERY_BROKER_URL=redis://127.0.0.1:6380/0
+      - CELERY_RESULT_BACKEND=redis://127.0.0.1:6380/1
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - messaging-redis
+
+  # ---------- Messaging: Celery Beat (triggers the 1-min scan) ----------
+  messaging-beat:
+    build:
+      context: ./menteeCollegePortal/menteecollegewebsite
+      dockerfile: Dockerfile
+      network: host
+    command: celery -A menteecollegewebsite beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    volumes:
+      - ./db:/data/db
+      - ./menteeCollegePortal/menteecollegewebsite/staticfiles:/app/staticfiles
+      - ./menteeCollegePortal/menteecollegewebsite/media:/app/media
+    env_file:
+      - ./menteeCollegePortal/menteecollegewebsite/menteecollegewebsite/.env
+    environment:
+      - REDIS_HOST=127.0.0.1
+      - CELERY_BROKER_URL=redis://127.0.0.1:6380/0
+      - CELERY_RESULT_BACKEND=redis://127.0.0.1:6380/1
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - messaging-redis

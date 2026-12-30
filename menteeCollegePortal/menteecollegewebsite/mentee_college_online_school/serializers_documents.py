@@ -1,8 +1,25 @@
 from rest_framework import serializers
 from .models import (
-    Cohort, DocumentCategory, StudentDocument, 
+    Cohort, DocumentCategory, DocumentFolder, StudentDocument,
     StudentDocumentAcknowledgment, Student
 )
+
+
+class DocumentFolderSerializer(serializers.ModelSerializer):
+    document_count = serializers.SerializerMethodField()
+    subfolder_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DocumentFolder
+        fields = ['id', 'name', 'category', 'scope', 'parent', 'cohort',
+                  'document_count', 'subfolder_count', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def get_document_count(self, obj):
+        return obj.documents.count()
+
+    def get_subfolder_count(self, obj):
+        return obj.children.count()
 
 
 class DocumentCategorySerializer(serializers.ModelSerializer):
@@ -40,7 +57,7 @@ class CohortSerializer(serializers.ModelSerializer):
 class StudentDocumentSerializer(serializers.ModelSerializer):
     cohort_details = CohortSerializer(source='cohort', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
-    uploaded_by_name = serializers.CharField(source='uploaded_by.get_full_name', read_only=True)
+    uploaded_by_name = serializers.SerializerMethodField()
     file_size_mb = serializers.SerializerMethodField()
     download_url = serializers.SerializerMethodField()
     acknowledgment_count = serializers.SerializerMethodField()
@@ -50,7 +67,7 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = StudentDocument
         fields = [
-            'id', 'title', 'description', 'category', 'category_name',
+            'id', 'title', 'description', 'category', 'category_name', 'folder',
             'cohort', 'cohort_details', 'scope', 'scope_display', 'file', 'file_name', 'file_type',
             'file_size', 'file_size_mb', 's3_key', 's3_url', 
             'download_url', 'extracted_text', 'preview_text', 'page_count',
@@ -64,6 +81,11 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
             'uploaded_by', 'uploaded_at', 'updated_at'
         ]
     
+    def get_uploaded_by_name(self, obj):
+        if not obj.uploaded_by:
+            return None
+        return obj.uploaded_by.get_full_name() or obj.uploaded_by.username
+
     def get_file_size_mb(self, obj):
         if obj.file_size:
             return round(obj.file_size / (1024 * 1024), 2)
@@ -109,7 +131,7 @@ class StudentDocumentUploadSerializer(serializers.Serializer):
     category_id = serializers.UUIDField(required=False, allow_null=True)
     cohort_id = serializers.UUIDField(required=False, allow_null=True)  # Optional for program/general scope
     scope = serializers.ChoiceField(
-        choices=['individual', 'cohort', 'program', 'general'],
+        choices=['individual', 'cohort', 'program', 'general', 'accreditation'],
         default='cohort'
     )
     file = serializers.FileField(required=False)

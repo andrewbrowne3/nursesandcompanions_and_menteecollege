@@ -4,12 +4,15 @@ import logging
 from typing import Optional
 
 from pydantic import BaseModel, Field
-from openai import OpenAI
+import anthropic
 
 from .prompts import build_system_prompt, FORMAT_NUDGE
 from .actions import execute_action
 
 logger = logging.getLogger("mentee_agent.agent")
+
+# Default chat model: Claude Haiku 5.5 (cheap, fast). Overridable via MENTEE_AGENT_MODEL.
+DEFAULT_MODEL = "claude-haiku-5-5"
 
 
 class LeadInfo(BaseModel):
@@ -104,7 +107,7 @@ def start_conversation(page="/"):
 
 
 def handle_message(session, user_message, faq_collection, programs, api_key,
-                   model="gpt-4o-mini-2024-07-18", page=None):
+                   model=DEFAULT_MODEL, page=None):
     """Process a user message based on the current conversation phase."""
     if page:
         session.page = page
@@ -156,7 +159,7 @@ def _handle_skip(session, user_message, faq_collection, programs, api_key, model
         return _handle_faq(session, user_message, faq_collection, programs, api_key, model)
 
     # Use LLM to acknowledge their question and steer back
-    client = OpenAI(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key)
     steer_prompt = (
         "You are a friendly admissions rep for Mentee College. The student just said something "
         "instead of answering your question. Acknowledge what they said briefly, then naturally "
@@ -168,13 +171,12 @@ def _handle_skip(session, user_message, faq_collection, programs, api_key, model
         "the admissions team can follow up in case the chat disconnects. Then re-ask the question."
     )
     try:
-        completion = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": steer_prompt}],
-            temperature=0.7,
-            max_tokens=200,
+        reply = _call_llm(
+            client,
+            [{"role": "user", "content": steer_prompt}],
+            model,
+            max_tokens=400,
         )
-        reply = completion.choices[0].message.content
     except Exception:
         reply = (
             f"Great question! I will definitely help you with that. But first, so we do not "
@@ -469,22 +471,41 @@ def build_messages(state, program_list, conversation_history=None, page="/"):
     return messages
 
 
+def _to_anthropic_messages(messages):
+    """Split OpenAI-style messages into (system_text, user/assistant turns).
+
+    The Anthropic Messages API takes the system prompt as a separate argument and
+    only accepts user/assistant roles in `messages`, with the first turn being a user.
+    """
+    system_parts = [m["content"] for m in messages if m.get("role") == "system"]
+    convo = [
+        {"role": m["role"], "content": m["content"]}
+        for m in messages if m.get("role") in ("user", "assistant")
+    ]
+    while convo and convo[0]["role"] != "user":
+        convo.pop(0)
+    system = "\n\n".join(p for p in system_parts if p) or None
+    return system, convo
+
+
 def _call_llm(client, messages, model, max_tokens=1920):
-    """Make an OpenAI chat completion call and return the raw text."""
-    completion = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=0,
-        max_tokens=max_tokens,
-    )
-    return completion.choices[0].message.content
+    """Make a Claude (Anthropic Messages API) call and return the raw text.
+
+    Note: Claude Haiku 5.5 rejects a non-default `temperature`, so none is sent.
+    """
+    system, convo = _to_anthropic_messages(messages)
+    kwargs = {"model": model, "max_tokens": max_tokens, "messages": convo}
+    if system:
+        kwargs["system"] = system  # omit entirely when empty (sending system=null 400s)
+    resp = client.messages.create(**kwargs)
+    return "".join(b.text for b in resp.content if b.type == "text")
 
 
 def run_agent(state, faq_collection, programs, api_key,
-              model="gpt-4o-mini-2024-07-18", max_steps=6,
+              model=DEFAULT_MODEL, max_steps=6,
               conversation_history=None, page="/"):
     """Run the ReAct agent loop until FINISH or max_steps is reached."""
-    client = OpenAI(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key)
 
     program_list = "\n".join(
         f"- {p['full_name']} ({p['program']})" for p in programs

@@ -299,7 +299,7 @@ const DocumentViewer = ({ open, onClose, document, onDownload }) => {
               </Typography>
             )}
             <Typography variant="body2" color="text.secondary">
-              Uploaded: {new Date(document.uploaded_at).toLocaleDateString()} by {document.uploaded_by_name}
+              Uploaded: {new Date(document.uploaded_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} by {document.uploaded_by_name}
             </Typography>
           </Box>
           <Button onClick={onClose}>Close</Button>

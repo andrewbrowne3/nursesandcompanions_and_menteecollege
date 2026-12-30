@@ -1,7 +1,9 @@
 fastapi
 uvicorn[standard]
 openai
+anthropic
 chromadb
+sentence-transformers
 beautifulsoup4
 pydantic
 websockets

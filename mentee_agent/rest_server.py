@@ -25,7 +25,7 @@ class StartRequest(BaseModel):
 
 
 def create_app(faq_collection, programs, request_api_key=None,
-               openai_api_key=None, model="gpt-4o-mini-2024-07-18"):
+               llm_api_key=None, model="claude-haiku-5-5"):
     app = FastAPI(title="Mentee College FAQ Agent")
 
     app.add_middleware(
@@ -88,7 +88,7 @@ def create_app(faq_collection, programs, request_api_key=None,
                     user_message=user_message,
                     faq_collection=faq_collection,
                     programs=programs,
-                    api_key=openai_api_key,
+                    api_key=llm_api_key,
                     model=model,
                     page=msg_page,
                 )
@@ -136,7 +136,7 @@ def create_app(faq_collection, programs, request_api_key=None,
             user_message=req.message,
             faq_collection=faq_collection,
             programs=programs,
-            api_key=openai_api_key,
+            api_key=llm_api_key,
             model=model,
         )
 

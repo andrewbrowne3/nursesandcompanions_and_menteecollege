@@ -9,6 +9,7 @@ from . import (
     views_student_portal,  # Import student portal views
     views_admin_management,  # Import admin management views
     views_student_profile,  # Unified student profile (accreditation)
+    views_registration,  # Student self-service course registration
     viewscookies,
 )
 
@@ -92,6 +93,9 @@ urlpatterns = [
         views_documents_fbv.documents_list_create,
         name="documents-list-create",
     ),
+    path("api/folders/", views_documents_fbv.folders_list_create, name="folders-list-create"),
+    path("api/folders/<str:pk>/", views_documents_fbv.folder_detail, name="folder-detail"),
+    path("api/users/change-password/", views_documents_fbv.change_password, name="change-password"),
     path(
         "api/documents/<str:pk>/",
         views_documents_fbv.document_detail,
@@ -127,6 +131,10 @@ urlpatterns = [
     path("api/student/dashboard/", views_student_portal.student_dashboard_data, name="student-dashboard"),
     path("api/student/academic-summary/", views_student_portal.student_academic_summary, name="student-academic-summary"),
     path("api/student/submit-course-survey/", views_student_portal.submit_course_survey, name="submit-course-survey"),
+    # Student self-service course registration
+    path("api/student/registration/", views_registration.registration, name="student-registration"),
+    path("api/student/registration/enroll/", views_registration.enroll, name="student-enroll"),
+    path("api/student/registration/drop/", views_registration.drop, name="student-drop"),
     # Admin Management API endpoints (Admin only)
     path("api/admin/students/<str:username>/assign-courses/", views_admin_management.assign_courses_to_student, name="admin-assign-courses"),
     path("api/admin/students/<str:username>/update-cohort/", views_admin_management.update_student_cohort, name="admin-update-cohort"),

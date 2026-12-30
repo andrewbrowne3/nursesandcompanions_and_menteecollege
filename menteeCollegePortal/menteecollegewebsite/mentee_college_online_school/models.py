@@ -1361,6 +1361,57 @@ class DocumentCategory(models.Model):
         return self.name
 
 
+class DocumentFolder(models.Model):
+    """A folder inside a document section — or nested inside another folder.
+    Self-referential `parent` gives unlimited nesting; `category` is the section
+    it lives under (null for a top-level/root folder)."""
+
+    id = models.UUIDField(default=uuid.uuid4, unique=True, primary_key=True, editable=False)
+    name = models.CharField(max_length=120)
+    category = models.ForeignKey(
+        DocumentCategory, on_delete=models.CASCADE, related_name="folders", null=True, blank=True)
+    # Scope-tab folders (individual/cohort/program/general); blank for section folders.
+    scope = models.CharField(max_length=20, blank=True)
+    parent = models.ForeignKey(
+        "self", on_delete=models.CASCADE, related_name="children", null=True, blank=True)
+    cohort = models.ForeignKey(
+        Cohort, on_delete=models.CASCADE, related_name="doc_folders", null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class SectionManager(models.Model):
+    """#6 per-section manage: restricts a staff member to specific document
+    sections. A staff user with NO rows here manages ALL sections (default,
+    exactly like today); once they have rows, they're limited to those."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="managed_sections")
+    category = models.ForeignKey(DocumentCategory, on_delete=models.CASCADE, related_name="managers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "category")
+
+    def __str__(self):
+        return f"{self.user} → {self.category}"
+
+
+def can_manage_section(user, category):
+    """True if `user` may manage documents/folders in `category`. Staff with no
+    SectionManager rows = unrestricted (backward-compatible default)."""
+    if not (user and user.is_staff):
+        return False
+    if not user.managed_sections.exists():
+        return True
+    return category is not None and user.managed_sections.filter(category=category).exists()
+
+
 class StudentDocument(models.Model):
     """Model for managing student documents with S3 storage"""
 
@@ -1369,6 +1420,7 @@ class StudentDocument(models.Model):
         ("cohort", "Entire Cohort"),
         ("program", "Program-wide"),
         ("general", "General/All Programs"),
+        ("accreditation", "Accreditation"),
     )
 
     id = models.UUIDField(
@@ -1380,6 +1432,9 @@ class StudentDocument(models.Model):
     description = models.TextField(blank=True)
     category = models.ForeignKey(
         DocumentCategory, on_delete=models.SET_NULL, null=True, related_name="documents"
+    )
+    folder = models.ForeignKey(
+        DocumentFolder, on_delete=models.SET_NULL, null=True, blank=True, related_name="documents"
     )
 
     # Document scope - determines who can access this document
